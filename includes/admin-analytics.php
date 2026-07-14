@@ -387,6 +387,8 @@ class Mpesa_Daraja_Analytics {
 			'failed_other'       => array( 'Failed', '#d63638' ),
 			'callback_rejected'  => array( 'Webhook rejected', '#8c5cf6' ),
 			'verified_unapplied' => array( 'Verified — needs apply', '#d97706' ),
+			'recovery_sent'      => array( 'Recovery email sent', '#2271b1' ),
+			'recovered'          => array( 'Recovered after email', '#0f6b3f' ),
 		);
 		return $map[ $type ] ?? array( $type, '#787c82' );
 	}

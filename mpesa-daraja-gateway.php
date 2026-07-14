@@ -3,7 +3,7 @@
  * Plugin Name: M-Pesa Gateway for WooCommerce
  * Plugin URI:  https://theewaweru.dev
  * Description: M-Pesa payments via Safaricom Daraja — STK Push with cancellation feedback and resend, manual Paybill fallback with C2B auto-confirmation, hardened callbacks, debug logging, and a payments analytics dashboard with CSV exports.
- * Version:     0.7.0
+ * Version:     0.7.1
  * Author:      Waweru
  * Author URI:  https://theewaweru.dev
  * Text Domain: mpesa-daraja
@@ -19,10 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Developed by Waweru — https://theewaweru.dev
  */
 
-define( 'MPESA_DARAJA_VERSION', '0.7.0' );
+define( 'MPESA_DARAJA_VERSION', '0.7.1' );
 define( 'MPESA_DARAJA_DB_VERSION', '0.6.1' );
 
 require_once __DIR__ . '/includes/class-events.php';
+require_once __DIR__ . '/includes/class-recovery.php'; // Runs via cron, so loaded on every request.
 
 // GitHub-powered updates: new releases on the repo surface as normal
 // WordPress plugin updates on every site running this plugin.
@@ -31,6 +32,7 @@ new Mpesa_Daraja_Updater( __FILE__, MPESA_DARAJA_VERSION );
 
 if ( is_admin() ) {
 	require_once __DIR__ . '/includes/admin-analytics.php';
+	require_once __DIR__ . '/includes/admin-reports.php';
 	require_once __DIR__ . '/includes/class-ops.php';
 }
 
@@ -236,6 +238,20 @@ function mpesa_daraja_init() {
 					'type'    => 'checkbox',
 					'label'   => 'Email the admin each morning when payments need review (verified-unapplied or stalled). Silent when there is nothing to report.',
 					'default' => 'yes',
+				),
+				'recovery_enabled' => array(
+					'title'       => 'Payment recovery email',
+					'type'        => 'checkbox',
+					'label'       => 'Email customers whose STK payment failed or stalled, with a one-click link to complete the payment.',
+					'default'     => 'no',
+					'description' => 'One email per order, ever. Skips customers who chose manual Paybill. Recovered payments are tracked in Transactions.',
+				),
+				'recovery_delay' => array(
+					'title'             => 'Recovery email delay (minutes)',
+					'type'              => 'number',
+					'default'           => '60',
+					'custom_attributes' => array( 'min' => '15', 'max' => '1440' ),
+					'description'       => 'How long to wait after the failed/stalled attempt before emailing. Give the on-page resend button its chance first.',
 				),
 				'alert_threshold' => array(
 					'title'             => 'Webhook alert threshold',
@@ -1113,6 +1129,7 @@ add_action( 'init', function () {
 register_deactivation_hook( __FILE__, function () {
 	wp_clear_scheduled_hook( 'mpesa_daraja_recheck' );
 	wp_clear_scheduled_hook( 'mpesa_daraja_prune' );
+	wp_clear_scheduled_hook( 'mpesa_daraja_recovery' );
 } );
 
 add_action( 'mpesa_daraja_prune', function () {

@@ -114,6 +114,10 @@ Replace `yourdomain.co.ke` with your site's domain.
 
 ## Changelog
 
+### 0.7.1
+- **New: Payment recovery emails (opt-in).** When an STK payment fails or stalls, the customer gets one email (never more) after a configurable delay, with a one-click link to WooCommerce's payment page that fires a fresh M-Pesa prompt. Enable it under the gateway settings. Recovered payments are tagged in Transactions and Reports.
+- **New: Reconciliation report.** M-Pesa &rarr; Reports shows every collected payment matched to its M-Pesa receipt, with daily subtotals, a grand total, and a "needs attention" list (on-hold, mismatches, refunds). One-click CSV built for accountants.
+
 ### 0.7.0
 - **New: GitHub-powered updates.** The plugin now checks the GitHub repository for new releases (cached, twice a day) and offers them through the standard WordPress update flow, including the "View details" changelog popup. No store, no license keys.
 - Update packages keep the installed folder name, so upgrades replace the plugin cleanly instead of creating duplicates.
