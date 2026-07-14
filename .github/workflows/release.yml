@@ -1,0 +1,32 @@
+# Builds a clean, correctly named plugin zip every time you push a version tag
+# (e.g. v0.7.0) and attaches it to a GitHub release. The plugin's updater
+# prefers this asset, so sites always install a folder named
+# "mpesa-daraja-gateway" regardless of the tag.
+name: Build release zip
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build plugin zip
+        run: |
+          mkdir -p build/mpesa-daraja-gateway
+          rsync -a --exclude='.git' --exclude='.github' --exclude='.gitignore' --exclude='build' ./ build/mpesa-daraja-gateway/
+          cd build
+          zip -rq mpesa-daraja-gateway.zip mpesa-daraja-gateway
+
+      - name: Create GitHub release with zip attached
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/mpesa-daraja-gateway.zip
+          generate_release_notes: true
