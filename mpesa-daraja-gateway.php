@@ -3,7 +3,7 @@
  * Plugin Name: M-Pesa Gateway for WooCommerce
  * Plugin URI:  https://theewaweru.dev
  * Description: M-Pesa payments via Safaricom Daraja — STK Push with cancellation feedback and resend, manual Paybill fallback with C2B auto-confirmation, hardened callbacks, debug logging, and a payments analytics dashboard with CSV exports.
- * Version:     0.7.1
+ * Version:     0.7.2
  * Author:      Waweru
  * Author URI:  https://theewaweru.dev
  * Text Domain: mpesa-daraja
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Developed by Waweru — https://theewaweru.dev
  */
 
-define( 'MPESA_DARAJA_VERSION', '0.7.1' );
+define( 'MPESA_DARAJA_VERSION', '0.7.2' );
 define( 'MPESA_DARAJA_DB_VERSION', '0.6.1' );
 
 require_once __DIR__ . '/includes/class-events.php';

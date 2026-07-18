@@ -201,6 +201,24 @@ class Mpesa_Daraja_Analytics {
 		<?php
 	}
 
+	/**
+	 * Small colored change badge comparing a metric to the previous period.
+	 */
+	private static function delta_badge( $current, $previous, $lower_is_better = false ) {
+		if ( $previous <= 0 ) {
+			return '<span style="color:#9aa0a6;font-size:11px;">no prior data</span>';
+		}
+		$pct = round( ( ( $current - $previous ) / $previous ) * 100, 1 );
+		if ( 0.0 === (float) $pct ) {
+			return '<span style="color:#646970;font-size:11px;">unchanged vs prev</span>';
+		}
+		$up    = $pct > 0;
+		$good  = $lower_is_better ? ! $up : $up;
+		$arrow = $up ? '&#9650;' : '&#9660;';
+		$color = $good ? '#0f6b3f' : '#d63638';
+		return '<span style="color:' . esc_attr( $color ) . ';font-size:11px;font-weight:600;">' . $arrow . ' ' . abs( $pct ) . '% vs prev</span>';
+	}
+
 	/* ---------------------------------------------------------------
 	 * Dashboard
 	 * ------------------------------------------------------------- */
@@ -212,6 +230,16 @@ class Mpesa_Daraja_Analytics {
 		list( $range, $from, $to ) = self::resolve_range();
 		$orders = self::get_orders( $from, $to );
 		$s      = self::summarize( $orders );
+
+		// Previous equal-length window, ending right before this one starts.
+		$span       = max( DAY_IN_SECONDS, $to->getTimestamp() - $from->getTimestamp() );
+		$prev_to    = $from->modify( '-1 second' );
+		$prev_from  = $prev_to->modify( '-' . $span . ' seconds' );
+		$p          = self::summarize( self::get_orders( $prev_from, $prev_to ) );
+		$prev_label = $prev_from->format( 'j M' ) . ' – ' . $prev_to->format( 'j M Y' );
+
+		// STK conversion funnel for the current window.
+		$funnel = Mpesa_Daraja_Events::funnel( $from->format( 'Y-m-d H:i:s' ), $to->format( 'Y-m-d H:i:s' ) );
 
 		$base_url    = admin_url( 'admin.php?page=' . self::PAGE_SLUG );
 		$presets     = array( 'week' => 'This week', 'month' => 'This month', 'quarter' => 'This quarter', 'year' => 'This year' );
@@ -226,6 +254,14 @@ class Mpesa_Daraja_Analytics {
 			$count_series[]  = isset( $s['by_day'][ $key ] ) ? $s['by_day'][ $key ]['count'] : 0;
 			$failed_series[] = isset( $s['by_day'][ $key ] ) ? $s['by_day'][ $key ]['failed'] : 0;
 			$cursor          = $cursor->modify( '+1 day' );
+		}
+
+		// Previous-period revenue, aligned day-for-day with the current window.
+		$prev_paid_series = array();
+		$day_count        = count( $labels );
+		for ( $i = 0; $i < $day_count; $i++ ) {
+			$key                = $prev_from->modify( '+' . $i . ' day' )->format( 'Y-m-d' );
+			$prev_paid_series[] = isset( $p['by_day'][ $key ] ) ? round( $p['by_day'][ $key ]['paid'], 2 ) : 0;
 		}
 
 		$export_url = wp_nonce_url(
@@ -260,22 +296,60 @@ class Mpesa_Daraja_Analytics {
 				<span style="color:#666;margin-left:8px;">Showing <?php echo esc_html( $range_label ); ?></span>
 			</form>
 
+			<p style="color:#646970;margin:4px 0 0;">Change badges compare with the previous period (<?php echo esc_html( $prev_label ); ?>).</p>
+
 			<div class="mpsa-cards">
 				<div class="mpsa-card"><div class="lbl">Successful payments</div>
 					<div class="val"><?php echo wp_kses_post( wc_price( $s['paid_total'] ) ); ?></div>
-					<div class="sub"><?php echo (int) $s['paid_count']; ?> payments &middot; avg <?php echo wp_kses_post( wc_price( $s['avg_order'] ) ); ?></div></div>
+					<div class="sub"><?php echo (int) $s['paid_count']; ?> payments &middot; avg <?php echo wp_kses_post( wc_price( $s['avg_order'] ) ); ?></div>
+					<div class="sub"><?php echo wp_kses_post( self::delta_badge( $s['paid_total'], $p['paid_total'] ) ); ?></div></div>
 				<div class="mpsa-card"><div class="lbl">Failed / cancelled</div>
 					<div class="val"><?php echo (int) $s['failed_count']; ?></div>
-					<div class="sub">worth <?php echo wp_kses_post( wc_price( $s['failed_total'] ) ); ?> (not collected)</div></div>
+					<div class="sub">worth <?php echo wp_kses_post( wc_price( $s['failed_total'] ) ); ?> (not collected)</div>
+					<div class="sub"><?php echo wp_kses_post( self::delta_badge( $s['failed_count'], $p['failed_count'], true ) ); ?></div></div>
 				<div class="mpsa-card"><div class="lbl">Success rate</div>
 					<div class="val"><?php echo esc_html( $s['success_rate'] ); ?>%</div>
-					<div class="sub">of completed STK attempts</div></div>
+					<div class="sub">of completed STK attempts</div>
+					<div class="sub"><?php echo wp_kses_post( self::delta_badge( $s['success_rate'], $p['success_rate'] ) ); ?></div></div>
 				<div class="mpsa-card"><div class="lbl">Stalled</div>
 					<div class="val"><?php echo (int) $s['stalled_count']; ?></div>
 					<div class="sub">pending &gt;30 min &middot; see Transactions</div></div>
 				<div class="mpsa-card"><div class="lbl">On hold</div>
 					<div class="val"><?php echo (int) $s['onhold_count']; ?></div>
 					<div class="sub">worth <?php echo wp_kses_post( wc_price( $s['onhold_total'] ) ); ?> (manual/review)</div></div>
+			</div>
+
+			<div class="mpsa-panel">
+				<h2 style="margin-top:0;">STK conversion funnel</h2>
+				<?php if ( $funnel['pushed'] < 1 ) : ?>
+					<p style="color:#646970;">No STK prompts were sent in this period.</p>
+				<?php else :
+					$fn = max( 1, (int) $funnel['pushed'] );
+					$stages = array(
+						array( 'Prompts sent', $funnel['pushed'], '#2271b1' ),
+						array( 'Prompt answered', $funnel['answered'], '#d97706' ),
+						array( 'Paid', $funnel['paid'], '#0f6b3f' ),
+					);
+					foreach ( $stages as $st ) :
+						$pct = round( ( $st[1] / $fn ) * 100 );
+						?>
+						<div style="display:flex;align-items:center;gap:12px;margin:8px 0;">
+							<div style="width:140px;color:#1d2327;font-weight:600;"><?php echo esc_html( $st[0] ); ?></div>
+							<div style="flex:1;background:#f0f0f1;border-radius:6px;overflow:hidden;">
+								<div style="width:<?php echo (int) max( 2, $pct ); ?>%;background:<?php echo esc_attr( $st[2] ); ?>;color:#fff;padding:6px 10px;font-weight:600;white-space:nowrap;">
+									<?php echo (int) $st[1]; ?> (<?php echo (int) $pct; ?>%)
+								</div>
+							</div>
+						</div>
+					<?php endforeach; ?>
+					<p style="color:#646970;margin-top:12px;">
+						<?php echo (int) $funnel['timeout']; ?> prompt(s) timed out with no answer.
+						<?php if ( $funnel['recovery_sent'] ) : ?>
+							&middot; <?php echo (int) $funnel['recovery_sent']; ?> recovery email(s) sent, <?php echo (int) $funnel['recovered']; ?> order(s) paid after the email.
+						<?php endif; ?>
+						Orders on the manual Paybill path are not part of this funnel.
+					</p>
+				<?php endif; ?>
 			</div>
 
 			<div class="mpsa-panel">
@@ -311,6 +385,7 @@ class Mpesa_Daraja_Analytics {
 					labels: <?php echo wp_json_encode( $labels ); ?>,
 					datasets: [
 						{ type: 'line', label: 'Net paid (KES)', data: <?php echo wp_json_encode( $paid_series ); ?>, yAxisID: 'y', tension: .3, borderColor: '#0f6b3f', backgroundColor: 'rgba(15,107,63,.12)', fill: true },
+						{ type: 'line', label: 'Previous period (KES)', data: <?php echo wp_json_encode( $prev_paid_series ); ?>, yAxisID: 'y', tension: .3, borderColor: '#9aa0a6', borderDash: [6, 4], pointRadius: 0, fill: false },
 						{ type: 'bar', label: 'Paid orders', data: <?php echo wp_json_encode( $count_series ); ?>, yAxisID: 'y1', backgroundColor: 'rgba(34,113,177,.45)' },
 						{ type: 'bar', label: 'Failed', data: <?php echo wp_json_encode( $failed_series ); ?>, yAxisID: 'y1', backgroundColor: 'rgba(214,54,56,.5)' }
 					]

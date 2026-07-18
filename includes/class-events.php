@@ -179,6 +179,60 @@ class Mpesa_Daraja_Events {
 	}
 
 	/* ---------------------------------------------------------------
+	 * Conversion funnel: per-order STK outcomes for a period
+	 * ------------------------------------------------------------- */
+	public static function funnel( $from, $to ) {
+		global $wpdb;
+		$table = self::table();
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT order_id, GROUP_CONCAT(DISTINCT event_type) AS types
+				 FROM {$table}
+				 WHERE order_id > 0 AND event_time >= %s AND event_time <= %s
+				 GROUP BY order_id",
+				$from,
+				$to
+			)
+		);
+
+		$f = array( 'pushed' => 0, 'answered' => 0, 'paid' => 0, 'timeout' => 0, 'recovery_sent' => 0, 'recovered' => 0 );
+
+		foreach ( (array) $rows as $r ) {
+			$t   = explode( ',', (string) $r->types );
+			$has = function ( $type ) use ( $t ) {
+				return in_array( $type, $t, true );
+			};
+
+			if ( $has( 'recovery_sent' ) ) {
+				$f['recovery_sent']++;
+			}
+			if ( $has( 'recovered' ) ) {
+				$f['recovered']++;
+			}
+
+			if ( ! $has( 'push_sent' ) && ! $has( 'push_resent' ) ) {
+				continue; // Manual/C2B orders are outside the STK funnel.
+			}
+			$f['pushed']++;
+
+			$paid     = $has( 'paid' );
+			$answered = $paid || $has( 'cancelled' ) || $has( 'wrong_pin' ) || $has( 'insufficient' );
+
+			if ( $answered ) {
+				$f['answered']++;
+			} elseif ( $has( 'timeout' ) ) {
+				$f['timeout']++;
+			}
+			if ( $paid ) {
+				$f['paid']++;
+			}
+		}
+
+		return $f;
+	}
+
+	/* ---------------------------------------------------------------
 	 * Retention: gentle batched pruning
 	 * ------------------------------------------------------------- */
 	public static function prune( $months = 12, $batch = 500, $max_batches = 10 ) {

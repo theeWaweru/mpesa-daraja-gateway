@@ -114,6 +114,10 @@ Replace `yourdomain.co.ke` with your site's domain.
 
 ## Changelog
 
+### 0.7.2
+- **New: Period comparison.** Dashboard cards now show change badges against the previous equal-length period, and the revenue chart overlays the previous period as a dashed line.
+- **New: STK conversion funnel.** The dashboard shows Prompts sent, Prompt answered, and Paid as a funnel with percentages, plus timeout counts and recovery-email results, so you can see exactly where checkout loses money.
+
 ### 0.7.1
 - **New: Payment recovery emails (opt-in).** When an STK payment fails or stalls, the customer gets one email (never more) after a configurable delay, with a one-click link to WooCommerce's payment page that fires a fresh M-Pesa prompt. Enable it under the gateway settings. Recovered payments are tagged in Transactions and Reports.
 - **New: Reconciliation report.** M-Pesa &rarr; Reports shows every collected payment matched to its M-Pesa receipt, with daily subtotals, a grand total, and a "needs attention" list (on-hold, mismatches, refunds). One-click CSV built for accountants.
